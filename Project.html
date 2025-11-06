@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Election Spark — React Standalone with Login</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#00c2a8;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Arial;background:linear-gradient(180deg,#071021,#081226);color:#e6eef6;padding:20px;}
+    .wrap{max-width:1100px;margin:0 auto}
+    .header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#6ad7ff);display:flex;align-items:center;justify-content:center;font-weight:700;color:#042}
+    .controls{display:flex;gap:8px;align-items:center}
+    .search{background:rgba(255,255,255,0.03);padding:8px;border-radius:8px;display:flex;gap:8px;align-items:center}
+    input[type="text"], input[type="name"]{background:transparent;border:0;color:inherit;outline:none}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+    .stats{display:flex;gap:8px;margin-top:10px}
+    .stat{background:rgba(255,255,255,0.03);padding:8px;border-radius:8px;min-width:100px;text-align:center}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:16px}
+    .candidates{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:12px}
+    .candidate{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:rgba(255,255,255,0.015);border:1px solid rgba(255,255,255,0.02);cursor:pointer}
+    .avatar{width:56px;height:56px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#042}
+    .progress{height:10px;background:rgba(255,255,255,0.03);border-radius:999px;overflow:hidden;margin-top:8px}
+    .side{position:sticky;top:20px}
+    .btn{background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;color:inherit}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),#6ad7ff);color:#042;border:none;font-weight:700}
+    .login-panel{max-width:520px;margin:40px auto;padding:18px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border:1px solid rgba(255,255,255,0.03)}
+    .role-btn{padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;background:transparent}
+    .role-btn.active{background:linear-gradient(90deg,var(--accent),#6ad7ff);color:#042;font-weight:700}
+    .small{font-size:13px;color:var(--muted)}
+    @media (max-width:900px){ .grid{grid-template-columns:1fr} .side{position:relative;top:auto} }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- React + ReactDOM (UMD) -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <!-- Babel for JSX in-browser (development only) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useEffect, useRef, useState } = React;
+
+    // Role-based datasets (keeps structure compatible with UI)
+    const datasetsByRole = {
+      citizen: [
+        { id: 'c1', name: 'Asha Rao', party: 'Progressive Alliance', region: 'National', votes: 12800, color:'#00a08a' },
+        { id: 'c2', name: 'Ravi Kumar', party: 'Unity Party', region: 'National', votes: 11500, color:'#6ad7ff' },
+        { id: 'c5', name: 'Nisha Verma', party: 'Independent', region: 'National', votes: 5400, color:'#c084fc' }
+      ],
+      observer: [
+        { id: 'c1', name: 'Asha Rao', party: 'Progressive Alliance', region: 'North', votes: 3200, color:'#00a08a', integrity: '✅' },
+        { id: 'c2', name: 'Ravi Kumar', party: 'Unity Party', region: 'South', votes: 2800, color:'#6ad7ff', integrity: '⚠️ Minor delay' },
+        { id: 'c3', name: 'Saira Begum', party: 'Green Front', region: 'West', votes: 2200, color:'#7bd389', integrity: '✅' },
+        { id: 'c4', name: 'Manoj Singh', party: 'People First', region: 'East', votes: 1800, color:'#ffd166', integrity: '❌ Data lag' }
+      ],
+      analyst: [
+        { id: 'r1', name: 'North — Asha Rao leading', party: 'N/A', region: 'North', votes: 6000, color:'#00a08a', note: '72% turnout' },
+        { id: 'r2', name: 'South — Ravi Kumar leading', party: 'N/A', region: 'South', votes: 5200, color:'#6ad7ff', note: '68% turnout' },
+        { id: 'r3', name: 'East — Manoj Singh leading', party: 'N/A', region: 'East', votes: 4800, color:'#ffd166', note: '65% turnout' },
+        { id: 'r4', name: 'West — Saira Begum leading', party: 'N/A', region: 'West', votes: 4100, color:'#7bd389', note: '70% turnout' }
+      ],
+      admin: [
+        { id: 'c1', name: 'Asha Rao', party: 'Progressive Alliance', region: 'North', votes: 4200, color:'#00a08a' },
+        { id: 'c2', name: 'Ravi Kumar', party: 'Unity Party', region: 'East', votes: 3800, color:'#6ad7ff' },
+        { id: 'c3', name: 'Saira Begum', party: 'Green Front', region: 'South', votes: 2600, color:'#7bd389' },
+        { id: 'c4', name: 'Manoj Singh', party: 'People First', region: 'West', votes: 1500, color:'#ffd166' },
+        { id: 'c5', name: 'Nisha Verma', party: 'Independent', region: 'Central', votes: 900, color:'#c084fc' }
+      ]
+    };
+
+    function safeClone(obj){
+      try { if (typeof structuredClone === 'function') return structuredClone(obj); } catch(e) {}
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function Login({ onLogin }) {
+      const [name, setName] = useState('');
+      const [role, setRole] = useState('');
+      const [err, setErr] = useState('');
+      const roles = ['citizen','admin','observer','analyst'];
+
+      useEffect(()=> {
+        setErr('');
+      }, [name, role]);
+
+      function handleLogin(){
+        const nm = (name || '').trim();
+        if(!nm){ setErr('Please enter your name.'); return; }
+        if(!role){ setErr('Please choose a stakeholder role.'); return; }
+        const user = { name: nm, role };
+        try { localStorage.setItem('es:user', JSON.stringify(user)); } catch(e){}
+        onLogin(user);
+      }
+
+      function demoCitizen(){
+        const user = { name: 'Demo Citizen', role: 'citizen' };
+        try { localStorage.setItem('es:user', JSON.stringify(user)); } catch(e){}
+        onLogin(user);
+      }
+
+      return (
+        <div className="login-panel">
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
+            <div style={{display:'flex',gap:12,alignItems:'center'}}>
+              <div className="logo">ES</div>
+              <div>
+                <div style={{fontWeight:700}}>Election Spark — Sign In</div>
+                <div className="small">Choose stakeholder role to continue</div>
+              </div>
+            </div>
+            <div className="small">Prototype</div>
+          </div>
+
+          <div style={{marginTop:8}}>
+            <label className="small">Your name</label>
+            <div style={{marginTop:6}}>
+              <input type="text" value={name} onChange={(e)=>setName(e.target.value)} placeholder="e.g., Asha Rao" style={{width:'100%',padding:10,borderRadius:8,border:'1px solid rgba(255,255,255,0.03)',background:'transparent',color:'inherit'}} />
+            </div>
+          </div>
+
+          <div style={{marginTop:12}}>
+            <div className="small">Select role</div>
+            <div style={{display:'flex',gap:8,marginTop:8,flexWrap:'wrap'}}>
+              {roles.map(r => (
+                <button key={r} onClick={()=>setRole(r)} className={'role-btn ' + (role===r ? 'active':'' )} aria-pressed={role===r}>
+                  {r.charAt(0).toUpperCase()+r.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{display:'flex',gap:8,marginTop:14,alignItems:'center'}}>
+            <button className="btn primary" onClick={handleLogin}>Sign in</button>
+            <button className="btn" onClick={demoCitizen}>Continue as Demo Citizen</button>
+            <div style={{flex:1}} />
+            {err && <div style={{color:'#ff9b9b'}}>{err}</div>}
+          </div>
+
+          <div style={{marginTop:12}} className="small">This is a mock client-side login for the prototype. Replace with real auth for production.</div>
+        </div>
+      );
+    }
+
+    function App() {
+      const rootUser = (() => {
+        try { const u = localStorage.getItem('es:user'); return u ? JSON.parse(u) : null; } catch(e){ return null; }
+      })();
+
+      const [user, setUser] = useState(rootUser);
+      const [candidates, setCandidates] = useState(() => {
+        // choose dataset based on stored user role if any, otherwise admin default
+        const role = rootUser ? rootUser.role : 'admin';
+        const ds = datasetsByRole[role] || datasetsByRole['admin'];
+        return safeClone(ds);
+      });
+      const [lastUpdate, setLastUpdate] = useState(() => localStorage.getItem('es:last') || null);
+      const [pinned, setPinned] = useState(null);
+      const [query, setQuery] = useState('');
+      const [partyFilter, setPartyFilter] = useState('');
+      const [sortBy, setSortBy] = useState('votes');
+      const [dark, setDark] = useState(() => localStorage.getItem('es:dark') === '1');
+      const [simRunning, setSimRunning] = useState(false);
+      const simRef = useRef(null);
+      const canvasRef = useRef(null);
+
+      // When user logs in, load role-based dataset
+      useEffect(()=>{
+        if(user && user.role){
+          const ds = datasetsByRole[user.role] || datasetsByRole['admin'];
+          setCandidates(safeClone(ds));
+          setPinned(null);
+          setLastUpdate(new Date().toISOString());
+        }
+      }, [user]);
+
+      useEffect(()=>{
+        try{ localStorage.setItem('es:candidates', JSON.stringify(candidates)); }catch(e){}
+        try{ localStorage.setItem('es:last', lastUpdate || ''); }catch(e){}
+      }, [candidates, lastUpdate]);
+
+      useEffect(()=> drawChart(), [candidates]);
+
+      function logout(){
+        try{ localStorage.removeItem('es:user'); }catch(e){}
+        setUser(null);
+        // fallback: reset to admin dataset
+        setCandidates(safeClone(datasetsByRole['admin']));
+        setPinned(null);
+        setLastUpdate(null);
+        if(simRef.current){ clearInterval(simRef.current); simRef.current=null; setSimRunning(false); }
+      }
+
+      function computeTotals(){ return { total: candidates.reduce((s,c)=>s+c.votes,0), regions: candidates.length }; }
+
+      function integrityScore(){
+        const votes = candidates.map(c=>c.votes || 0);
+        const mean = votes.reduce((a,b)=>a+b,0)/Math.max(1,votes.length);
+        const variance = votes.reduce((a,b)=>a + Math.pow(b-mean,2),0)/Math.max(1,votes.length);
+        const score = Math.max(20, Math.round((1/(1+variance/100000))*100));
+        return score + ' / 100';
+      }
+
+      function drawChart(){
+        const canvas = canvasRef.current;
+        if(!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width = canvas.clientWidth || 400;
+        const h = canvas.height = 180;
+        ctx.clearRect(0,0,w,h);
+        const total = candidates.reduce((s,c)=>s+(c.votes||0),0) || 1;
+        const margin = 12;
+        const availW = w - margin*2;
+        const barH = Math.min(28, Math.floor((h-40)/Math.max(1,candidates.length)));
+        ctx.textBaseline = 'alphabetic';
+        candidates.forEach((c,i)=>{
+          const perc = (c.votes || 0)/total;
+          const x = margin;
+          const y = 8 + i*(barH+8);
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.font = '14px Inter, Arial';
+          ctx.fillText(c.name, x, y+12);
+          ctx.fillStyle = 'rgba(255,255,255,0.04)';
+          ctx.fillRect(x+140, y, Math.max(10, availW-140), barH);
+          ctx.fillStyle = c.color || '#6ad7ff';
+          ctx.fillRect(x+140, y, Math.max(4, (availW-140)*perc), barH);
+          ctx.fillStyle = 'rgba(255,255,255,0.8)';
+          ctx.fillText(Math.round(perc*100) + '%', x+140 + Math.min((availW-140)*perc+6, availW-50), y+12);
+        });
+      }
+
+      function selectCandidate(id){ setPinned(id); }
+
+      function simulateToggle(){
+        // Observers are read-only: disable simulate for observer role
+        if(user && user.role === 'observer') return;
+        if(simRef.current){ clearInterval(simRef.current); simRef.current = null; setSimRunning(false); return; }
+        setSimRunning(true);
+        simRef.current = setInterval(()=>{
+          setCandidates(prev=>{
+            const total = prev.reduce((s,c)=>s+(c.votes||0),0) || 1;
+            const r = Math.random()*total;
+            let cum = 0;
+            const next = prev.map(x=>({ ...x }));
+            for(let c of next){
+              cum += (c.votes||0);
+              if(r <= cum){ c.votes = (c.votes||0) + Math.floor(Math.random()*120); break; }
+            }
+            setLastUpdate(new Date().toISOString());
+            return next;
+          });
+        }, 800);
+      }
+
+      function resetAll(){
+        if(simRef.current){ clearInterval(simRef.current); simRef.current = null; setSimRunning(false); }
+        // reload dataset for current role (or admin default)
+        const ds = datasetsByRole[(user && user.role) ? user.role : 'admin'];
+        setCandidates(safeClone(ds));
+        setLastUpdate(new Date().toISOString());
+        setPinned(null);
+      }
+
+      function exportJSON(){
+        const data = { candidates, lastUpdate, role: user ? user.role : null };
+        try{
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href = url; a.download = 'election-data.json';
+          document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+        }catch(e){ console.warn('Export failed', e); }
+      }
+
+      function clearStorage(){
+        try{ localStorage.removeItem('es:candidates'); localStorage.removeItem('es:last'); }catch(e){}
+        setLastUpdate(null);
+        resetAll();
+      }
+
+      // Role-based UI controls text and visibility
+      const showAdminPanel = user && user.role === 'admin';
+      const showQuickExport = user && user.role === 'analyst';
+      const observerReadOnly = user && user.role === 'observer';
+
+      // visible list derived
+      let visible = candidates
+        .filter(c => (partyFilter ? c.party === partyFilter : true))
+        .filter(c => (query ? ( (c.name||'') + ' ' + (c.region||'') + ' ' + (c.party||'') ).toLowerCase().includes(query.toLowerCase()) : true));
+      if(sortBy === 'votes') visible = visible.sort((a,b)=>(b.votes||0)-(a.votes||0));
+      if(sortBy === 'name') visible = visible.sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+      if(sortBy === 'perc'){
+        const t = candidates.reduce((s,x)=>s+(x.votes||0),0) || 1;
+        visible = visible.sort((a,b)=> (b.votes||0)/t - (a.votes||0)/t);
+      }
+
+      const totalVotes = candidates.reduce((s,c)=>s+(c.votes||0),0);
+      const integrity = integrityScore();
+      const pinnedCandidate = candidates.find(c=>c.id===pinned) || null;
+
+      // If no user, show Login screen
+      if(!user){
+        return (
+          <div className="wrap">
+            <Login onLogin={(u)=>setUser(u)} />
+            <div style={{textAlign:'center',marginTop:12}} className="small">Already logged in? <button className="btn" onClick={()=>{
+              const stored = localStorage.getItem('es:user');
+              if(stored) setUser(JSON.parse(stored));
+            }}>Restore session</button></div>
+          </div>
+        );
+      }
+
+      // Main app UI
+      return (
+        <div className="wrap">
+          <header className="header">
+            <div style={{display:'flex',gap:12,alignItems:'center'}}>
+              <div className="logo">ES</div>
+              <div>
+                <div style={{fontWeight:700}}>Election Spark</div>
+                <div className="small">Role: <strong style={{textTransform:'capitalize'}}>{user.role}</strong> — {user.name}</div>
+              </div>
+            </div>
+
+            <div className="controls">
+              <div className="search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 21l-4.35-4.35" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+                <input type="text" placeholder="Search by candidate, region, party..." value={query} onChange={(e)=>setQuery(e.target.value)} />
+              </div>
+
+              <label style={{display:'flex',alignItems:'center',gap:8}}>
+                <span className="small">Dark</span>
+                <input type="checkbox" checked={dark} onChange={(e)=>{ setDark(e.target.checked); try{ localStorage.setItem('es:dark', e.target.checked ? '1':'0'); }catch(e){} }} />
+              </label>
+
+              <button className="btn" onClick={resetAll} title="Reset dataset">Reset</button>
+              <button className="btn" onClick={simulateToggle} disabled={observerReadOnly} title={observerReadOnly? 'Observers are read-only':''}>
+                {simRunning ? 'Stop simulation' : 'Simulate Results'}
+              </button>
+
+              {showAdminPanel && <button className="btn" onClick={()=>alert('Admin panel (placeholder)')}>Admin Panel</button>}
+              {showQuickExport && <button className="btn" onClick={exportJSON}>Quick Export</button>}
+
+              <button className="btn" onClick={logout}>Logout</button>
+            </div>
+          </header>
+
+          <main className="grid">
+            <section>
+              <div className="card">
+                <div style={{display:'flex',justifyContent:'space-between',gap:12}}>
+                  <div style={{flex:1,marginRight:12}}>
+                    <h2 style={{margin:0}}>Live Election Dashboard</h2>
+                    <div className="small">Real-time tallies, candidate info, and fairness indicators — built for clarity and speed.</div>
+
+                    <div className="stats">
+                      <div className="stat"><div className="small">Total Votes</div><div style={{fontWeight:700}}>{totalVotes.toLocaleString()}</div></div>
+                      <div className="stat"><div className="small">Counted Regions</div><div style={{fontWeight:700}}>{candidates.length} / {candidates.length}</div></div>
+                      <div className="stat"><div className="small">Last Update</div><div style={{fontWeight:700}}>{lastUpdate ? new Date(lastUpdate).toLocaleTimeString() : '—'}</div></div>
+                    </div>
+                  </div>
+
+                  <div style={{width:'45%'}}>
+                    <canvas ref={canvasRef} style={{width:'100%',height:180,borderRadius:8,display:'block'}} aria-label="Candidate result chart"></canvas>
+                    <div className="small" style={{marginTop:8}}>Tip: Click a candidate card to pin details.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="card">
+                <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:10}}>
+                  <div className="small">Filter by party:</div>
+                  <select value={partyFilter} onChange={(e)=>setPartyFilter(e.target.value)} className="btn">
+                    <option value="">All parties</option>
+                    {[...new Set(candidates.map(c=>c.party).filter(Boolean))].map(p=> <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  <div style={{flex:1}} />
+                  <div className="small">Sort:</div>
+                  <select value={sortBy} onChange={(e)=>setSortBy(e.target.value)} className="btn">
+                    <option value="votes">Most votes</option>
+                    <option value="name">Name A → Z</option>
+                    <option value="perc">Highest %</option>
+                  </select>
+                </div>
+
+                <div className="candidates" aria-live="polite">
+                  {visible.map(c => (
+                    <article key={c.id} className="candidate" onClick={()=>selectCandidate(c.id)} tabIndex={0}>
+                      <div className="avatar" style={{background:c.color}}>{(c.name||'').split(' ').map(n=>n[0]).slice(0,2).join('')}</div>
+                      <div style={{flex:1}}>
+                        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                          <div>
+                            <div style={{fontWeight:700}}>{c.name}</div>
+                            <div className="small">{c.party} · {c.region}</div>
+                            {c.integrity && <div className="small" style={{marginTop:6}}>Integrity: {c.integrity}</div>}
+                            {c.note && <div className="small" style={{marginTop:6}}>{c.note}</div>}
+                          </div>
+                          <div style={{textAlign:'right'}}>
+                            <div style={{fontWeight:700}}>{(c.votes||0).toLocaleString()}</div>
+                            <div className="small">{Math.round(((c.votes||0) / Math.max(1, candidates.reduce((s,x)=>s+(x.votes||0),0))) * 100)}%</div>
+                          </div>
+                        </div>
+                        <div className="progress">
+                          <div style={{height:'100%',background:'linear-gradient(90deg,var(--accent),#6ad7ff)',width: Math.max(5, (((c.votes||0) / Math.max(1, candidates.reduce((s,x)=>s+(x.votes||0),0))) * 100)) + '%'}}></div>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <aside className="side">
+              <div className="card" style={{marginBottom:12}}>
+                <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                  <div>
+                    <div style={{fontWeight:700}}>Monitor</div>
+                    <div className="small">Election health indicators</div>
+                  </div>
+                  <div style={{width:10,height:10,borderRadius:999,background: 'var(--accent)'}} />
+                </div>
+
+                <hr style={{border:'none',borderTop:'1px solid rgba(255,255,255,0.03)',margin:'12px 0'}} />
+                <div className="small">Integrity score</div>
+                <div style={{fontWeight:700,fontSize:18}}>{integrity}</div>
+
+                <div style={{marginTop:12}} className="small"><strong>Selected candidate</strong></div>
+                <div style={{minHeight:110,marginTop:8,background:'rgba(255,255,255,0.02)',padding:10,borderRadius:8}}>
+                  {pinnedCandidate ? (
+                    <div>
+                      <div style={{fontWeight:700}}>{pinnedCandidate.name}</div>
+                      <div className="small">{pinnedCandidate.party} · {pinnedCandidate.region}</div>
+                      <div style={{marginTop:8}}>{(pinnedCandidate.votes||0).toLocaleString()} votes</div>
+                      <div className="small" style={{marginTop:6}}>Last seen: {new Date().toLocaleString()}</div>
+                    </div>
+                  ) : <div className="small">No candidate selected</div>}
+                </div>
+
+                <hr style={{border:'none',borderTop:'1px solid rgba(255,255,255,0.03)',margin:'12px 0'}} />
+                <div className="small">Controls</div>
+                <div style={{display:'flex',gap:8,marginTop:8}}>
+                  <button className="btn" onClick={exportJSON}>Export JSON</button>
+                  <button className="btn" onClick={clearStorage}>Clear</button>
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="small">About</div>
+                <div className="small" style={{marginTop:8}}>This standalone demo uses CDN React + Babel for quick prototyping. Replace with a proper build in production.</div>
+              </div>
+            </aside>
+          </main>
+
+          <div style={{textAlign:'center',marginTop:18,color:'rgba(255,255,255,0.65)'}}>Made with ❤ — demo prototype. Data is simulated for demo purposes.</div>
+        </div>
+      );
+    }
+
+    const rootEl = document.getElementById('root');
+    const root = ReactDOM.createRoot(rootEl);
+    root.render(<App />);
+  </script>
+</body>
+</html>
